@@ -12,6 +12,10 @@
 
 #include <stdio.h>
 #include <algorithm>
+#ifdef CROCUS_HAIKU
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 #include "GLView.h"
 
@@ -31,6 +35,11 @@
 
 #include "target-helpers/inline_sw_helper.h"
 #include "target-helpers/inline_debug_helper.h"
+#ifdef CROCUS_HAIKU
+struct pipe_screen_config;
+extern "C" struct pipe_screen* crocus_screen_create(int fd,
+	const struct pipe_screen_config* config);
+#endif
 
 
 #ifdef DEBUG
@@ -86,20 +95,34 @@ GalliumContext::CreateDisplay()
 	if (atomic_add(&fDisplayRefCount, 1) > 0)
 		return B_OK;
 
-	// Allocate winsys and attach callback hooks
-	struct sw_winsys* winsys = hgl_create_sw_winsys();
-
-	if (!winsys) {
-		ERROR("%s: Couldn't allocate sw_winsys!\n", __func__);
-		return B_ERROR;
+	struct pipe_screen* screen = NULL;
+#ifdef CROCUS_HAIKU
+	int fd = open("/dev/misc/intel_valleyview_probe", O_RDWR);
+	if (fd >= 0) {
+		struct pipe_screen_config config = {};
+		screen = crocus_screen_create(fd, &config);
+		if (screen == NULL)
+			close(fd);
 	}
-
-	struct pipe_screen* screen = sw_screen_create(winsys);
-
+#endif
 	if (screen == NULL) {
-		ERROR("%s: Couldn't create screen!\n", __FUNCTION__);
-		winsys->destroy(winsys);
-		return B_ERROR;
+	// Allocate winsys and attach callback hooks
+		struct sw_winsys* winsys = hgl_create_sw_winsys();
+
+		if (!winsys) {
+			ERROR("%s: Couldn't allocate sw_winsys!\n", __func__);
+			atomic_add(&fDisplayRefCount, -1);
+			return B_ERROR;
+		}
+
+		screen = sw_screen_create(winsys);
+
+		if (screen == NULL) {
+			ERROR("%s: Couldn't create screen!\n", __FUNCTION__);
+			winsys->destroy(winsys);
+			atomic_add(&fDisplayRefCount, -1);
+			return B_ERROR;
+		}
 	}
 
 	debug_screen_wrap(screen);
@@ -111,7 +134,8 @@ GalliumContext::CreateDisplay()
 
 	if (fDisplay == NULL) {
 		ERROR("%s: Couldn't create display!\n", __FUNCTION__);
-		screen->destroy(screen); // will also destroy winsys
+		screen->destroy(screen);
+		atomic_add(&fDisplayRefCount, -1);
 		return B_ERROR;
 	}
 

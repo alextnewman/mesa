@@ -24,7 +24,6 @@ files_libcrocus = files(
   'crocus_batch.c',
   'crocus_batch.h',
   'crocus_blit.c',
-  'crocus_bufmgr.c',
   'crocus_bufmgr.h',
   'crocus_clear.c',
   'crocus_context.c',
@@ -37,7 +36,7 @@ files_libcrocus = files(
   'crocus_formats.c',
   'crocus_genx_macros.h',
   'crocus_genx_protos.h',
-  'crocus_monitor.c',
+  'crocus_monitor.h',
   'crocus_pipe.h',
   'crocus_pipe_control.c',
   'crocus_program.c',
@@ -49,6 +48,16 @@ files_libcrocus = files(
   'crocus_screen.h',
   'crocus_disk_cache.c',
 )
+if host_machine.system() == 'haiku'
+  files_libcrocus += files(
+    'crocus_bufmgr_haiku.c',
+    'crocus_haiku_winsys.cpp',
+    'crocus_haiku_winsys.h',
+    'crocus_monitor_haiku.c',
+  )
+else
+  files_libcrocus += files('crocus_bufmgr.c', 'crocus_monitor.c')
+endif
 
 crocus_per_hw_ver_libs = []
 foreach v : ['40', '45', '50', '60', '70', '75', '80']

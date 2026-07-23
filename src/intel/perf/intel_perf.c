@@ -70,6 +70,11 @@ is_dir_or_link(const struct dirent *entry, const char *parent_dir)
 static bool
 get_sysfs_dev_dir(struct intel_perf_config *perf, int fd)
 {
+#ifdef __HAIKU__
+   (void)perf;
+   (void)fd;
+   return false;
+#else
    struct stat sb;
    int min, maj;
    DIR *drmdir;
@@ -130,6 +135,7 @@ get_sysfs_dev_dir(struct intel_perf_config *perf, int fd)
        maj, min);
 
    return false;
+#endif
 }
 
 static bool

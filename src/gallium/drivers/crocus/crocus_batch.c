@@ -41,6 +41,9 @@
 #include "crocus_bufmgr.h"
 #include "crocus_context.h"
 #include "crocus_fence.h"
+#ifdef __HAIKU__
+#include "crocus_haiku_winsys.h"
+#endif
 
 #include "drm-uapi/i915_drm.h"
 
@@ -50,7 +53,9 @@
 #include "util/u_upload_mgr.h"
 
 #include <errno.h>
+#ifndef __HAIKU__
 #include <xf86drm.h>
+#endif
 
 #if HAVE_VALGRIND
 #include <memcheck.h>
@@ -790,6 +795,10 @@ replace_hw_ctx(struct crocus_batch *batch)
 enum pipe_reset_status
 crocus_batch_check_for_reset(struct crocus_batch *batch)
 {
+#ifdef __HAIKU__
+   (void)batch;
+   return PIPE_NO_RESET;
+#else
    struct crocus_screen *screen = batch->screen;
    enum pipe_reset_status status = PIPE_NO_RESET;
    struct drm_i915_reset_stats stats = { .ctx_id = batch->hw_ctx_id };
@@ -819,6 +828,7 @@ crocus_batch_check_for_reset(struct crocus_batch *batch)
    }
 
    return status;
+#endif
 }
 
 /**
@@ -839,6 +849,22 @@ submit_batch(struct crocus_batch *batch)
    crocus_bo_unmap(batch->command.bo);
    crocus_bo_unmap(batch->state.bo);
 
+#ifdef __HAIKU__
+   if (batch->exec_count > 64)
+      return -E2BIG;
+   uint32_t handles[64];
+   for (int i = 0; i < batch->exec_count; i++)
+      handles[i] = batch->exec_bos[i]->gem_handle;
+   int ret = crocus_haiku_submit(batch->screen->fd, batch->hw_ctx_id,
+                                 batch->exec_bos[0]->gem_handle,
+                                 batch->primary_batch_size, handles,
+                                 batch->exec_count) ? 0 : -EIO;
+   for (int i = 0; i < batch->exec_count; i++) {
+      batch->exec_bos[i]->idle = true;
+      batch->exec_bos[i]->index = -1;
+   }
+   return ret;
+#else
    /* The requirement for using I915_EXEC_NO_RELOC are:
     *
     *   The addresses written in the objects must match the corresponding
@@ -910,6 +936,7 @@ submit_batch(struct crocus_batch *batch)
    }
 
    return ret;
+#endif
 }
 
 static const char *

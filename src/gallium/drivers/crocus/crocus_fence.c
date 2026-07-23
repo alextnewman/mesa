@@ -38,6 +38,12 @@
 static uint32_t
 gem_syncobj_create(int fd, uint32_t flags)
 {
+#ifdef __HAIKU__
+   (void)fd;
+   (void)flags;
+   static int next_handle;
+   return p_atomic_inc_return(&next_handle);
+#else
    struct drm_syncobj_create args = {
       .flags = flags,
    };
@@ -45,16 +51,22 @@ gem_syncobj_create(int fd, uint32_t flags)
    intel_ioctl(fd, DRM_IOCTL_SYNCOBJ_CREATE, &args);
 
    return args.handle;
+#endif
 }
 
 static void
 gem_syncobj_destroy(int fd, uint32_t handle)
 {
+#ifdef __HAIKU__
+   (void)fd;
+   (void)handle;
+#else
    struct drm_syncobj_destroy args = {
       .handle = handle,
    };
 
    intel_ioctl(fd, DRM_IOCTL_SYNCOBJ_DESTROY, &args);
+#endif
 }
 
 /**
@@ -197,6 +209,11 @@ crocus_wait_syncobj(struct pipe_screen *p_screen,
    if (!syncobj)
       return false;
 
+#ifdef __HAIKU__
+   (void)p_screen;
+   (void)timeout_nsec;
+   return false;
+#else
    struct crocus_screen *screen = (struct crocus_screen *)p_screen;
    struct drm_syncobj_wait args = {
       .handles = (uintptr_t)&syncobj->handle,
@@ -204,6 +221,7 @@ crocus_wait_syncobj(struct pipe_screen *p_screen,
       .timeout_nsec = timeout_nsec,
    };
    return intel_ioctl(screen->fd, DRM_IOCTL_SYNCOBJ_WAIT, &args);
+#endif
 }
 
 static void
@@ -360,6 +378,9 @@ crocus_fence_finish(struct pipe_screen *p_screen, struct pipe_context *ctx,
    if (handle_count == 0)
       return true;
 
+#ifdef __HAIKU__
+   return true;
+#else
    struct drm_syncobj_wait args = {
       .handles = (uintptr_t)handles,
       .count_handles = handle_count,
@@ -377,6 +398,7 @@ crocus_fence_finish(struct pipe_screen *p_screen, struct pipe_context *ctx,
       args.flags |= DRM_SYNCOBJ_WAIT_FLAGS_WAIT_FOR_SUBMIT;
    }
    return intel_ioctl(screen->fd, DRM_IOCTL_SYNCOBJ_WAIT, &args) == 0;
+#endif
 }
 
 #ifndef SYNC_IOC_MAGIC

@@ -56,6 +56,12 @@
 #include "intel/common/intel_l3_config.h"
 #include "intel/common/intel_uuid.h"
 #include "crocus_monitor.h"
+#ifdef __HAIKU__
+#include "crocus_haiku_winsys.h"
+extern bool crocus_haiku_present(void *context_private, const void *data,
+                                 uint32_t width, uint32_t height,
+                                 uint32_t stride);
+#endif
 
 #define genX_call(devinfo, func, ...)                   \
    switch ((devinfo)->verx10) {                         \
@@ -91,6 +97,19 @@ crocus_flush_frontbuffer(struct pipe_screen *_screen,
                          unsigned level, unsigned layer,
                          void *context_private, struct pipe_box *box)
 {
+#ifdef __HAIKU__
+   (void)_screen;
+   (void)_pipe;
+   (void)level;
+   (void)layer;
+   (void)box;
+   struct crocus_resource *res = (struct crocus_resource *)resource;
+   const uint8_t *map = crocus_bo_map(NULL, res->bo, MAP_READ);
+   if (map)
+      crocus_haiku_present(context_private, map + res->offset,
+                           resource->width0, resource->height0,
+                           res->surf.row_pitch_B);
+#endif
 }
 
 static const char *
@@ -136,9 +155,14 @@ crocus_get_name(struct pipe_screen *pscreen)
 static uint64_t
 get_aperture_size(int fd)
 {
+#ifdef __HAIKU__
+   (void)fd;
+   return 64ull * 1024 * 1024;
+#else
    struct drm_i915_gem_get_aperture aperture = {};
    intel_ioctl(fd, DRM_IOCTL_I915_GEM_GET_APERTURE, &aperture);
    return aperture.aper_size;
+#endif
 }
 
 static int
@@ -729,7 +753,11 @@ crocus_screen_create(int fd, const struct pipe_screen_config *config)
    if (!screen)
       return NULL;
 
+#ifdef __HAIKU__
+   if (!crocus_haiku_get_device_info(fd, &screen->devinfo))
+#else
    if (!intel_get_device_info_from_fd(fd, &screen->devinfo))
+#endif
       return NULL;
    screen->pci_id = screen->devinfo.pci_device_id;
 
@@ -748,10 +776,10 @@ crocus_screen_create(int fd, const struct pipe_screen_config *config)
    screen->aperture_bytes = get_aperture_size(fd);
    screen->aperture_threshold = screen->aperture_bytes * 3 / 4;
 
+   bool bo_reuse = false;
+#ifndef __HAIKU__
    driParseConfigFiles(config->options, config->options_info, 0, "crocus",
                        NULL, NULL, NULL, 0, NULL, 0);
-
-   bool bo_reuse = false;
    int bo_reuse_mode = driQueryOptioni(config->options, "bo_reuse");
    switch (bo_reuse_mode) {
    case DRI_CONF_BO_REUSE_DISABLED:
@@ -760,6 +788,9 @@ crocus_screen_create(int fd, const struct pipe_screen_config *config)
       bo_reuse = true;
       break;
    }
+#else
+   (void)config;
+#endif
 
    screen->bufmgr = crocus_bufmgr_get_for_fd(&screen->devinfo, fd, bo_reuse);
    if (!screen->bufmgr)
@@ -769,12 +800,14 @@ crocus_screen_create(int fd, const struct pipe_screen_config *config)
 
    brw_process_intel_debug_variable();
 
+#ifndef __HAIKU__
    screen->driconf.dual_color_blend_by_location =
       driQueryOptionb(config->options, "dual_color_blend_by_location");
    screen->driconf.disable_throttling =
       driQueryOptionb(config->options, "disable_throttling");
    screen->driconf.always_flush_cache =
       driQueryOptionb(config->options, "always_flush_cache");
+#endif
 
    screen->precompile = env_var_as_boolean("shader_precompile", true);
 

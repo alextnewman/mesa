@@ -28,7 +28,9 @@
 #include <string.h>
 #include <unistd.h>
 
+#ifndef __HAIKU__
 #include <xf86drm.h>
+#endif
 
 #include "intel_device_info.h"
 #include "intel/common/intel_gem.h"
@@ -1836,6 +1838,9 @@ intel_get_device_info_from_fd(int fd, struct intel_device_info *devinfo)
          return false;
       devinfo->no_hw = true;
    } else {
+#ifdef __HAIKU__
+      return false;
+#else
       /* Get PCI info.
        *
        * Some callers may already have a valid drm device which holds
@@ -1863,6 +1868,7 @@ intel_get_device_info_from_fd(int fd, struct intel_device_info *devinfo)
       devinfo->pci_revision_id = drmdev->deviceinfo.pci->revision_id;
       drmFreeDevice(&drmdev);
       devinfo->no_hw = env_var_as_boolean("INTEL_NO_HW", false);
+#endif
    }
 
    if (devinfo->ver == 10) {

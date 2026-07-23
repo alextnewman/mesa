@@ -179,6 +179,9 @@ crocus_resource_configure_main(const struct crocus_screen *screen,
    const bool has_depth = util_format_has_depth(format_desc);
    isl_surf_usage_flags_t usage = pipe_bind_to_isl_usage(templ->bind);
    isl_tiling_flags_t tiling_flags = ISL_TILING_ANY_MASK;
+#ifdef __HAIKU__
+   tiling_flags = ISL_TILING_LINEAR_BIT;
+#endif
 
    /* TODO: This used to be because there wasn't BLORP to handle Y-tiling. */
    if (devinfo->ver < 6 && !util_format_is_depth_or_stencil(templ->format))
