@@ -72,16 +72,11 @@ struct crocus_bo *
 crocus_bo_create_userptr(struct crocus_bufmgr *bufmgr, const char *name,
                          void *ptr, size_t size)
 {
-   struct crocus_bo *bo = alloc_bo(bufmgr, name, size);
-   if (!bo)
-      return NULL;
-   void *map = crocus_bo_map(NULL, bo, MAP_WRITE);
-   if (!map) {
-      crocus_bo_unreference(bo);
-      return NULL;
-   }
-   memcpy(map, ptr, size);
-   return bo;
+   (void)bufmgr;
+   (void)name;
+   (void)ptr;
+   (void)size;
+   return NULL;
 }
 
 void
