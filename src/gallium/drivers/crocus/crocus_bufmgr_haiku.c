@@ -61,11 +61,13 @@ crocus_bo_alloc_tiled(struct crocus_bufmgr *bufmgr, const char *name,
 {
    (void)alignment;
    (void)flags;
-   if (tiling_mode != I915_TILING_NONE)
+   if (tiling_mode != I915_TILING_NONE && tiling_mode != I915_TILING_Y)
       return NULL;
    struct crocus_bo *bo = alloc_bo(bufmgr, name, size);
-   if (bo)
+   if (bo) {
+      bo->tiling_mode = tiling_mode;
       bo->stride = pitch;
+   }
    return bo;
 }
 
