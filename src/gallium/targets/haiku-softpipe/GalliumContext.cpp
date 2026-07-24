@@ -57,6 +57,7 @@ hgl_display* GalliumContext::fDisplay = NULL;
 GalliumContext::GalliumContext(ulong options)
 	:
 	fOptions(options),
+	fDisplayCreated(false),
 	fCurrentContext(0)
 {
 	CALLED();
@@ -65,7 +66,7 @@ GalliumContext::GalliumContext(ulong options)
 	for (context_id i = 0; i < CONTEXT_MAX; i++)
 		fContext[i] = NULL;
 
-	CreateDisplay();
+	fDisplayCreated = CreateDisplay() == B_OK;
 
 	(void) mtx_init(&fMutex, mtx_plain);
 }
@@ -81,7 +82,8 @@ GalliumContext::~GalliumContext()
 		DestroyContext(i);
 	Unlock();
 
-	DestroyDisplay();
+	if (fDisplayCreated)
+		DestroyDisplay();
 
 	mtx_destroy(&fMutex);
 }
@@ -105,6 +107,12 @@ GalliumContext::CreateDisplay()
 			close(fd);
 	}
 #endif
+#ifdef CROCUS_HAIKU
+	if (screen == NULL) {
+		atomic_add(&fDisplayRefCount, -1);
+		return B_ERROR;
+	}
+#else
 	if (screen == NULL) {
 	// Allocate winsys and attach callback hooks
 		struct sw_winsys* winsys = hgl_create_sw_winsys();
@@ -124,6 +132,7 @@ GalliumContext::CreateDisplay()
 			return B_ERROR;
 		}
 	}
+#endif
 
 	debug_screen_wrap(screen);
 

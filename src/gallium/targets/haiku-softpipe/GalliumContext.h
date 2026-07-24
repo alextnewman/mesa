@@ -32,6 +32,7 @@ public:
 		context_id			CreateContext(HGLWinsysContext *wsContext);
 		void				DestroyContext(context_id contextID);
 		context_id			GetCurrentContext() { return fCurrentContext; };
+		bool				IsValid() const { return fDisplayCreated; }
 		status_t			SetCurrentContext(bool set, context_id contextID);
 
 		status_t			SwapBuffers(context_id contextID);
@@ -46,6 +47,7 @@ private:
 		void				Flush();
 
 		ulong				fOptions;
+		bool				fDisplayCreated;
 		static int32		fDisplayRefCount;
 		static hgl_display*	fDisplay;
 

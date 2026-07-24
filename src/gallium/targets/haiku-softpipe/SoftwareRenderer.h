@@ -37,6 +37,7 @@ public:
 
 			void				EnableDirectMode(bool enabled);
 			void				DirectConnected(direct_buffer_info *info);
+			bool				IsValid() const;
 
 private:
 			GalliumContext*		fContextObj;

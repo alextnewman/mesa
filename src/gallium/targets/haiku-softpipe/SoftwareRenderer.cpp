@@ -38,7 +38,29 @@ extern const char* color_space_name(color_space space);
 extern "C" _EXPORT BGLRenderer*
 instantiate_gl_renderer(BGLView *view, ulong opts)
 {
-	return new SoftwareRenderer(view, opts);
+	SoftwareRenderer* renderer = new(std::nothrow) SoftwareRenderer(view, opts);
+#ifdef CROCUS_HAIKU
+	if (renderer != NULL && renderer->IsValid())
+		return renderer;
+	delete renderer;
+
+	typedef BGLRenderer* (*InstantiateRenderer)(BGLView*, ulong);
+	static image_id image = -1;
+	static InstantiateRenderer instantiate = NULL;
+	if (instantiate == NULL) {
+		image = load_add_on("/boot/system/add-ons/opengl/Software Pipe");
+		if (image >= B_OK) {
+			if (get_image_symbol(image, "instantiate_gl_renderer",
+					B_SYMBOL_TYPE_TEXT,
+					reinterpret_cast<void**>(&instantiate)) != B_OK) {
+				instantiate = NULL;
+			}
+		}
+	}
+	return instantiate != NULL ? instantiate(view, opts) : NULL;
+#else
+	return renderer;
+#endif
 }
 
 struct RasBuffer
@@ -129,6 +151,8 @@ struct RasBuffer
 SoftwareRenderer::SoftwareRenderer(BGLView *view, ulong options)
 	:
 	BGLRenderer(view, options),
+	fContextObj(NULL),
+	fContextID(-1),
 	fDirectModeEnabled(false),
 	fInfo(NULL),
 	fInfoLocker("info locker"),
@@ -145,6 +169,8 @@ SoftwareRenderer::SoftwareRenderer(BGLView *view, ulong options)
 	end = time(NULL);
 	TRACE("Haiku Software GL Pipe initialization time: %f.\n",
 		difftime(end, beg));
+	if (fContextObj == NULL || !fContextObj->IsValid())
+		return;
 
 	BRect b = view->Bounds();
 	fColorSpace = BScreen(view->Window()).ColorSpace();
@@ -167,6 +193,13 @@ SoftwareRenderer::SoftwareRenderer(BGLView *view, ulong options)
 
 	if (!fContextObj->GetCurrentContext())
 		LockGL();
+}
+
+
+bool
+SoftwareRenderer::IsValid() const
+{
+	return fContextObj != NULL && fContextObj->IsValid() && fContextID >= 0;
 }
 
 

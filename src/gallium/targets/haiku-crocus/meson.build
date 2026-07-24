@@ -21,7 +21,7 @@ libcrocushaiku = shared_library(
     libmesa, libglsl, libgallium, libgl,
   ],
   dependencies : [
-    driver_crocus, driver_swrast, cpp.find_library('be'),
+    driver_crocus, cpp.find_library('be'),
     cpp.find_library('translation'), cpp.find_library('network'), dep_unwind,
     idep_mesautil, idep_nir,
   ],
