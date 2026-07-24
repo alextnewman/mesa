@@ -43,6 +43,7 @@
 #include "crocus_fence.h"
 #ifdef __HAIKU__
 #include "crocus_haiku_winsys.h"
+#include "intel/common/intel_clflush.h"
 #endif
 
 #include "drm-uapi/i915_drm.h"
@@ -853,8 +854,13 @@ submit_batch(struct crocus_batch *batch)
    if (batch->exec_count > 64)
       return -E2BIG;
    uint32_t handles[64];
-   for (int i = 0; i < batch->exec_count; i++)
+   for (int i = 0; i < batch->exec_count; i++) {
       handles[i] = batch->exec_bos[i]->gem_handle;
+      if (batch->exec_bos[i]->map_cpu) {
+         intel_flush_range(batch->exec_bos[i]->map_cpu,
+                           batch->exec_bos[i]->size);
+      }
+   }
    int ret = crocus_haiku_submit(batch->screen->fd, batch->hw_ctx_id,
                                  batch->exec_bos[0]->gem_handle,
                                  batch->primary_batch_size, handles,

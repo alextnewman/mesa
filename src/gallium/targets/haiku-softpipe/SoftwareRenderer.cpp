@@ -257,6 +257,9 @@ SoftwareRenderer::Display(BBitmap *bitmap, BRect *updateRect)
 		// TODO: avoid timeout
 		if (GLView()->LockLooperWithTimeout(1000) == B_OK) {
 			GLView()->DrawBitmap(bitmap, B_ORIGIN);
+#ifdef CROCUS_HAIKU
+			GLView()->Sync();
+#endif
 			GLView()->UnlockLooper();
 		}
 	} else {

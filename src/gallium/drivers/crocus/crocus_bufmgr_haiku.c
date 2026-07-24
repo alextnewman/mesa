@@ -6,6 +6,7 @@
 #include "crocus_bufmgr.h"
 #include "crocus_haiku_winsys.h"
 
+#include "common/intel_clflush.h"
 #include "drm-uapi/i915_drm.h"
 #include "util/u_math.h"
 
@@ -101,6 +102,8 @@ crocus_bo_map(struct pipe_debug_callback *dbg, struct crocus_bo *bo,
       if (!bo->map_cpu || size < bo->size)
          return NULL;
    }
+   if (flags & MAP_READ)
+      intel_invalidate_range(bo->map_cpu, bo->size);
    return bo->map_cpu;
 }
 
