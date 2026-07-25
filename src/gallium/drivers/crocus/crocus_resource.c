@@ -1648,16 +1648,19 @@ crocus_transfer_map(struct pipe_context *ctx,
       return NULL;
 
    struct crocus_transfer *map;
+#ifdef __HAIKU__
+   map = calloc(1, sizeof(*map));
+#else
    if (usage & TC_TRANSFER_MAP_THREADED_UNSYNC)
       map = slab_alloc(&ice->transfer_pool_unsync);
    else
       map = slab_alloc(&ice->transfer_pool);
-
-   struct pipe_transfer *xfer = &map->base.b;
+#endif
 
    if (!map)
       return NULL;
 
+   struct pipe_transfer *xfer = &map->base.b;
    memset(map, 0, sizeof(*map));
    map->dbg = &ice->dbg;
 
@@ -1786,7 +1789,9 @@ crocus_transfer_flush_region(struct pipe_context *ctx,
 static void
 crocus_transfer_unmap(struct pipe_context *ctx, struct pipe_transfer *xfer)
 {
+#ifndef __HAIKU__
    struct crocus_context *ice = (struct crocus_context *)ctx;
+#endif
    struct crocus_transfer *map = (void *) xfer;
 
    if (!(xfer->usage & (PIPE_MAP_FLUSH_EXPLICIT |
@@ -1808,7 +1813,11 @@ crocus_transfer_unmap(struct pipe_context *ctx, struct pipe_transfer *xfer)
     * use transfer_pool, not transfer_pool_unsync.  Freeing an object into a
     * different pool is allowed, however.
     */
+#ifdef __HAIKU__
+   free(map);
+#else
    slab_free(&ice->transfer_pool, map);
+#endif
 }
 
 /**

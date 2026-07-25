@@ -77,8 +77,14 @@ crocus_get_texture_swizzle(const struct crocus_context *ice,
 
 static inline bool can_push_ubo(const struct intel_device_info *devinfo)
 {
+#ifdef __HAIKU__
+   /* The isolated BYT context does not retire VS push-constant fetches. */
+   (void)devinfo;
+   return false;
+#else
    /* push works for everyone except SNB at the moment */
    return devinfo->ver != 6;
+#endif
 }
 
 static uint8_t
