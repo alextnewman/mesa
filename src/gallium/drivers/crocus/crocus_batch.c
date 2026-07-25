@@ -863,6 +863,7 @@ submit_batch(struct crocus_batch *batch)
    }
    int ret = crocus_haiku_submit(batch->screen->fd, batch->hw_ctx_id,
                                  batch->exec_bos[0]->gem_handle,
+                                 batch->exec_bos[0]->map_cpu,
                                  batch->primary_batch_size, handles,
                                  batch->exec_count) ? 0 : -EIO;
    for (int i = 0; i < batch->exec_count; i++) {

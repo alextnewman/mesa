@@ -23,8 +23,8 @@ bool crocus_haiku_create_bo(int fd, uint64_t size, uint32_t *handle,
 void *crocus_haiku_map_bo(int fd, uint32_t handle, uint64_t *size);
 bool crocus_haiku_close_bo(int fd, uint32_t handle);
 bool crocus_haiku_submit(int fd, uint32_t context, uint32_t batch_handle,
-                         uint32_t batch_length, const uint32_t *handles,
-                         uint32_t handle_count);
+                         const void *batch_data, uint32_t batch_length,
+                         const uint32_t *handles, uint32_t handle_count);
 bool crocus_haiku_debug_enabled(void);
 uint64_t crocus_haiku_timestamp(void);
 

@@ -186,10 +186,10 @@ crocus_haiku_close_bo(int fd, uint32_t handle)
 
 extern "C" bool
 crocus_haiku_submit(int fd, uint32_t context, uint32_t batch_handle,
-                    uint32_t batch_length, const uint32_t *handles,
-                    uint32_t handle_count)
+                    const void *batch_data, uint32_t batch_length,
+                    const uint32_t *handles, uint32_t handle_count)
 {
-   if (!handles || handle_count == 0
+   if (!batch_data || !handles || handle_count == 0
       || handle_count > kRenderSubmitMaxObjects)
       return false;
    RenderSubmit submit = {};
@@ -231,6 +231,25 @@ crocus_haiku_submit(int fd, uint32_t context, uint32_t batch_handle,
               submit.fault.acthd, submit.fault.ipehr, submit.fault.ipeir,
               submit.fault.instdone, submit.fault.bbaddr,
               submit.fault.bbstate, submit.fault.faultRegister);
+      const uint32_t shadow_address = submit.workspaceOffset
+         + kRcsSubmitBatchPage * kPageSize;
+      const uint32_t acthd = submit.fault.acthd & ~3u;
+      if (acthd >= shadow_address
+          && acthd - shadow_address < batch_length) {
+         const uint32_t active_index = (acthd - shadow_address) / sizeof(uint32_t);
+         const uint32_t first = active_index > 4 ? active_index - 4 : 0;
+         const uint32_t available
+            = batch_length / sizeof(uint32_t) - first;
+         const uint32_t count = available < 12 ? available : 12;
+         const uint32_t *words = static_cast<const uint32_t *>(batch_data);
+         fprintf(stderr, "crocus_submit_batch offset=%#" B_PRIx32
+                 " active=%" B_PRIu32 " words=",
+                 first * static_cast<uint32_t>(sizeof(uint32_t)),
+                 active_index - first);
+         for (uint32_t i = 0; i < count; i++)
+            fprintf(stderr, "%s%08" B_PRIx32, i == 0 ? "" : "/", words[first + i]);
+         fprintf(stderr, "\n");
+      }
       logged_failure = true;
    }
    return success;
