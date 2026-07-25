@@ -111,7 +111,12 @@ _vbo_save_get_stride(const struct vbo_save_vertex_list *node)
  * A bigger buffer helps reducing the number of draw calls but may
  * waste memory.
  */
+#ifdef __HAIKU__
+/* Stay below the render ABI's per-BO limit and leave room for framebuffer BOs. */
+#define VBO_SAVE_BUFFER_SIZE (4*1024*1024)
+#else
 #define VBO_SAVE_BUFFER_SIZE (20*1024*1024)
+#endif
 #define VBO_SAVE_PRIM_MODE_MASK 0x3f
 
 struct vbo_save_vertex_store {
