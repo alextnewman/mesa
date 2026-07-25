@@ -25,6 +25,7 @@ bool crocus_haiku_close_bo(int fd, uint32_t handle);
 bool crocus_haiku_submit(int fd, uint32_t context, uint32_t batch_handle,
                          uint32_t batch_length, const uint32_t *handles,
                          uint32_t handle_count);
+bool crocus_haiku_debug_enabled(void);
 uint64_t crocus_haiku_timestamp(void);
 
 #ifdef __cplusplus

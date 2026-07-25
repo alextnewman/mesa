@@ -12,10 +12,21 @@
 #include <OS.h>
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <sys/ioctl.h>
 #include <string.h>
 
 using namespace valleyview;
+
+extern "C" bool
+crocus_haiku_debug_enabled(void)
+{
+   static const bool enabled = [] {
+      const char *value = getenv("VALLEYVIEW_GPU_DEBUG");
+      return value != NULL && value[0] != '\0' && strcmp(value, "0") != 0;
+   }();
+   return enabled;
+}
 
 static bool
 read_render_info(int fd, RenderDeviceInfo *info)
@@ -192,7 +203,8 @@ crocus_haiku_submit(int fd, uint32_t context, uint32_t batch_handle,
       = ioctl(fd, kRenderSubmit, &submit, sizeof(submit));
    const bool success = ioctl_status == B_OK && submit.status == B_OK;
    static uint32_t logged_submissions;
-   if (logged_submissions < 32 || !success) {
+   static bool logged_failure;
+   if (crocus_haiku_debug_enabled() && logged_submissions < 32) {
       fprintf(stderr, "crocus_submit sequence=%" B_PRIu32
               " ioctl=%" B_PRId32 " status=%" B_PRId32
               " stage=%" B_PRIu32 " batch=%" B_PRIu32
@@ -207,6 +219,19 @@ crocus_haiku_submit(int fd, uint32_t context, uint32_t batch_handle,
               submit.parserFailingOffset, submit.parserFailingDword,
               submit.elapsedUs);
       logged_submissions++;
+   }
+   if (crocus_haiku_debug_enabled() && !success && !logged_failure) {
+      fprintf(stderr, "crocus_submit_stall sequence=%" B_PRIu32
+              " head=%#08" B_PRIx32 " tail=%#08" B_PRIx32
+              " acthd=%#08" B_PRIx32 " ipehr=%#08" B_PRIx32
+              " ipeir=%#08" B_PRIx32 " instdone=%#08" B_PRIx32
+              " bbaddr=%#08" B_PRIx32 " bbstate=%#08" B_PRIx32
+              " fault=%#08" B_PRIx32 "\n",
+              submit.sequence, submit.fault.head, submit.fault.tail,
+              submit.fault.acthd, submit.fault.ipehr, submit.fault.ipeir,
+              submit.fault.instdone, submit.fault.bbaddr,
+              submit.fault.bbstate, submit.fault.faultRegister);
+      logged_failure = true;
    }
    return success;
 }
