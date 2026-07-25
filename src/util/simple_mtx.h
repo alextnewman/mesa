@@ -134,6 +134,46 @@ simple_mtx_assert_locked(simple_mtx_t *mtx)
    assert(mtx->val);
 }
 
+#elif defined(__HAIKU__)
+
+typedef struct {
+   uint32_t val;
+} simple_mtx_t;
+
+#define _SIMPLE_MTX_INITIALIZER_NP { 0 }
+
+static inline void
+simple_mtx_init(simple_mtx_t *mtx, ASSERTED int type)
+{
+   assert(type == mtx_plain);
+   __atomic_store_n(&mtx->val, 0, __ATOMIC_RELAXED);
+}
+
+static inline void
+simple_mtx_destroy(simple_mtx_t *mtx)
+{
+   assert(__atomic_load_n(&mtx->val, __ATOMIC_RELAXED) == 0);
+}
+
+static inline void
+simple_mtx_lock(simple_mtx_t *mtx)
+{
+   while (__atomic_exchange_n(&mtx->val, 1, __ATOMIC_ACQUIRE) != 0)
+      thrd_yield();
+}
+
+static inline void
+simple_mtx_unlock(simple_mtx_t *mtx)
+{
+   assert(__atomic_exchange_n(&mtx->val, 0, __ATOMIC_RELEASE) == 1);
+}
+
+static inline void
+simple_mtx_assert_locked(simple_mtx_t *mtx)
+{
+   assert(__atomic_load_n(&mtx->val, __ATOMIC_RELAXED) != 0);
+}
+
 #else
 
 typedef mtx_t simple_mtx_t;
