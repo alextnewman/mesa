@@ -11,6 +11,7 @@
 
 #include <OS.h>
 
+#include <stdio.h>
 #include <sys/ioctl.h>
 #include <string.h>
 
@@ -187,8 +188,27 @@ crocus_haiku_submit(int fd, uint32_t context, uint32_t batch_handle,
    submit.batchLength = batch_length;
    submit.objectCount = handle_count;
    memcpy(submit.objectHandles, handles, handle_count * sizeof(uint32_t));
-   return ioctl(fd, kRenderSubmit, &submit, sizeof(submit)) == B_OK
-      && submit.status == B_OK;
+   const status_t ioctl_status
+      = ioctl(fd, kRenderSubmit, &submit, sizeof(submit));
+   const bool success = ioctl_status == B_OK && submit.status == B_OK;
+   static uint32_t logged_submissions;
+   if (logged_submissions < 32 || !success) {
+      fprintf(stderr, "crocus_submit sequence=%" B_PRIu32
+              " ioctl=%" B_PRId32 " status=%" B_PRId32
+              " stage=%" B_PRIu32 " batch=%" B_PRIu32
+              " objects=%" B_PRIu32 " commands=%" B_PRIu32
+              " primitives=%" B_PRIu32 " pipe_controls=%" B_PRIu32
+              " reason=%" B_PRIu32 " offset=%" B_PRIu32
+              " dword=%#08" B_PRIx32 " elapsed_us=%" B_PRIu64 "\n",
+              submit.sequence, ioctl_status, submit.status,
+              static_cast<uint32_t>(submit.stage), batch_length, handle_count,
+              submit.parsedCommandCount, submit.primitiveCount,
+              submit.pipeControlCount, submit.parserReason,
+              submit.parserFailingOffset, submit.parserFailingDword,
+              submit.elapsedUs);
+      logged_submissions++;
+   }
+   return success;
 }
 
 extern "C" uint64_t
