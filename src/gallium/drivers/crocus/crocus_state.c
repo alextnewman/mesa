@@ -5717,7 +5717,8 @@ emit_push_constant_packets(struct crocus_context *ice,
 
 #if GFX_VER == 7
    if (stage == MESA_SHADER_VERTEX) {
-      if (batch->screen->devinfo.platform == INTEL_PLATFORM_IVB)
+      if (batch->screen->devinfo.platform == INTEL_PLATFORM_IVB ||
+          batch->screen->devinfo.platform == INTEL_PLATFORM_BYT)
          gen7_emit_vs_workaround_flush(batch);
    }
 #endif

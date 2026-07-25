@@ -1203,14 +1203,7 @@ crocus_compile_vs(struct crocus_context *ice,
    if (key->clamp_pointsize)
       nir_lower_point_size(nir, 1.0, 255.0);
 
-#ifdef __HAIKU__
-   /* The isolated VLV context requires generated compatibility VS state
-    * to remain in IEEE mode.
-    */
-   prog_data->use_alt_mode = false;
-#else
    prog_data->use_alt_mode = nir->info.is_arb_asm;
-#endif
 
    crocus_setup_uniforms(compiler, mem_ctx, nir, prog_data, &system_values,
                          &num_system_values, &num_cbufs);
