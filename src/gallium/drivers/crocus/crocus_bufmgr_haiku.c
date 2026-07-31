@@ -96,7 +96,11 @@ crocus_bo_map(struct pipe_debug_callback *dbg, struct crocus_bo *bo,
               unsigned flags)
 {
    (void)dbg;
-   (void)flags;
+   if (bo->haiku_fence != 0
+       && !crocus_haiku_wait_fence(bo->bufmgr->fd, bo->haiku_fence, -1))
+      return NULL;
+   bo->haiku_fence = 0;
+   bo->idle = true;
    if (!bo->map_cpu) {
       uint64_t size;
       bo->map_cpu = crocus_haiku_map_bo(bo->bufmgr->fd, bo->gem_handle,
@@ -112,7 +116,12 @@ crocus_bo_map(struct pipe_debug_callback *dbg, struct crocus_bo *bo,
 void
 crocus_bo_wait_rendering(struct crocus_bo *bo)
 {
-   (void)bo;
+   if (!bo || bo->haiku_fence == 0)
+      return;
+   if (crocus_haiku_wait_fence(bo->bufmgr->fd, bo->haiku_fence, -1)) {
+      bo->haiku_fence = 0;
+      bo->idle = true;
+   }
 }
 
 void
@@ -120,6 +129,8 @@ crocus_bufmgr_unref(struct crocus_bufmgr *bufmgr)
 {
    if (!bufmgr || --bufmgr->refcount != 0)
       return;
+   crocus_haiku_drain_queue(bufmgr->fd);
+   crocus_haiku_dump_queue_info(bufmgr->fd);
    crocus_haiku_destroy_context(bufmgr->fd, bufmgr->context);
    close(bufmgr->fd);
    free(bufmgr);
@@ -148,8 +159,14 @@ crocus_bo_flink(struct crocus_bo *bo, uint32_t *name)
 int
 crocus_bo_busy(struct crocus_bo *bo)
 {
-   (void)bo;
-   return 0;
+   if (!bo || bo->haiku_fence == 0)
+      return 0;
+   if (crocus_haiku_wait_fence(bo->bufmgr->fd, bo->haiku_fence, 0)) {
+      bo->haiku_fence = 0;
+      bo->idle = true;
+      return 0;
+   }
+   return 1;
 }
 
 int
@@ -203,8 +220,13 @@ crocus_bo_gem_create_from_name(struct crocus_bufmgr *bufmgr,
 int
 crocus_bo_wait(struct crocus_bo *bo, int64_t timeout_ns)
 {
-   (void)bo;
-   (void)timeout_ns;
+   if (!bo || bo->haiku_fence == 0)
+      return 0;
+   if (!crocus_haiku_wait_fence(bo->bufmgr->fd, bo->haiku_fence,
+                                timeout_ns))
+      return -ETIME;
+   bo->haiku_fence = 0;
+   bo->idle = true;
    return 0;
 }
 

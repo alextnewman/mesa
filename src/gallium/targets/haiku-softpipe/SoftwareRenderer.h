@@ -28,6 +28,9 @@ public:
 			void				UnlockGL();
 
 			void				Display(BBitmap* bitmap, BRect* updateRect);
+			bool				DisplayRenderBuffer(int fd, uint32 handle,
+									uint32 offset, uint32 width,
+									uint32 height, uint32 stride);
 
 			void				SwapBuffers(bool vsync = false);
 			void				Draw(BRect updateRect);

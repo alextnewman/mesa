@@ -854,20 +854,26 @@ submit_batch(struct crocus_batch *batch)
    if (batch->exec_count > 64)
       return -E2BIG;
    uint32_t handles[64];
+   uint64_t object_flags[64];
    for (int i = 0; i < batch->exec_count; i++) {
       handles[i] = batch->exec_bos[i]->gem_handle;
+      object_flags[i] = batch->validation_list[i].flags;
       if (batch->exec_bos[i]->map_cpu) {
          intel_flush_range(batch->exec_bos[i]->map_cpu,
                            batch->exec_bos[i]->size);
       }
    }
+   uint64_t fence = 0;
    int ret = crocus_haiku_submit(batch->screen->fd, batch->hw_ctx_id,
                                  batch->exec_bos[0]->gem_handle,
                                  batch->exec_bos[0]->map_cpu,
                                  batch->primary_batch_size, handles,
-                                 batch->exec_count) ? 0 : -EIO;
+                                 object_flags, batch->exec_count,
+                                 &fence) ? 0 : -EIO;
    for (int i = 0; i < batch->exec_count; i++) {
-      batch->exec_bos[i]->idle = true;
+      if (fence > batch->exec_bos[i]->haiku_fence)
+         batch->exec_bos[i]->haiku_fence = fence;
+      batch->exec_bos[i]->idle = fence == 0;
       batch->exec_bos[i]->index = -1;
    }
    return ret;

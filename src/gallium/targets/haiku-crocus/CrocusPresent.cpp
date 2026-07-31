@@ -12,6 +12,18 @@
 #include <string.h>
 
 extern "C" bool
+crocus_haiku_present_bo(void* contextPrivate, int fd, uint32 handle,
+	uint32 offset, uint32 width, uint32 height, uint32 stride)
+{
+	if (contextPrivate == NULL)
+		return false;
+	HGLWinsysContext* context = static_cast<HGLWinsysContext*>(contextPrivate);
+	return context->DisplayRenderBuffer(fd, handle, offset, width, height,
+		stride);
+}
+
+
+extern "C" bool
 crocus_haiku_present(void* contextPrivate, const void* data, uint32 width,
 	uint32 height, uint32 stride)
 {

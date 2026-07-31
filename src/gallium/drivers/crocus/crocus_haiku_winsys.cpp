@@ -6,6 +6,7 @@
 #include "crocus_haiku_winsys.h"
 
 #include "dev/intel_device_info.h"
+#include "drm-uapi/i915_drm.h"
 
 #include <common/intel_valleyview/RenderProtocol.h>
 
@@ -17,6 +18,25 @@
 #include <string.h>
 
 using namespace valleyview;
+
+static uint32_t
+requested_queue_mode()
+{
+   const char *value = getenv("VALLEYVIEW_GPU_MODE");
+   if (value != NULL && strcmp(value, "queued") == 0)
+      return kRenderQueueModeAsynchronous;
+   if (value != NULL && strcmp(value, "persistent") == 0)
+      return kRenderQueueModeFailureOnlyReset;
+   if (value != NULL && strcmp(value, "direct") == 0)
+      return kRenderQueueModeDirectPresent;
+   return kRenderQueueModeSafe;
+}
+
+static bool
+queued_rendering_requested()
+{
+   return requested_queue_mode() != kRenderQueueModeSafe;
+}
 
 extern "C" bool
 crocus_haiku_debug_enabled(void)
@@ -121,8 +141,25 @@ crocus_haiku_create_context(int fd)
    if (ioctl(fd, kRenderCreateContext, &context, sizeof(context)) != B_OK
       || context.status != B_OK || context.handle == 0)
       return 0;
-   if (bootstrap_submission(fd, context.handle))
+   if (bootstrap_submission(fd, context.handle)) {
+      if (queued_rendering_requested()) {
+         RenderQueueConfigure configure = {};
+         configure.header = MakeRenderAbiHeader(sizeof(configure));
+         configure.mode = requested_queue_mode();
+         const char *fault = getenv("VALLEYVIEW_GPU_FAULT");
+         if (fault != NULL && strcmp(fault, "next") == 0)
+            configure.flags = kRenderQueueFailNextSubmission;
+         if (ioctl(fd, kRenderQueueConfigure, &configure,
+                   sizeof(configure)) != B_OK || configure.status != B_OK) {
+            RenderContextDestroy destroy = {};
+            destroy.header = MakeRenderAbiHeader(sizeof(destroy));
+            destroy.handle = context.handle;
+            ioctl(fd, kRenderDestroyContext, &destroy, sizeof(destroy));
+            return 0;
+         }
+      }
       return context.handle;
+   }
 
    RenderContextDestroy destroy = {};
    destroy.header = MakeRenderAbiHeader(sizeof(destroy));
@@ -187,11 +224,44 @@ crocus_haiku_close_bo(int fd, uint32_t handle)
 extern "C" bool
 crocus_haiku_submit(int fd, uint32_t context, uint32_t batch_handle,
                     const void *batch_data, uint32_t batch_length,
-                    const uint32_t *handles, uint32_t handle_count)
+                    const uint32_t *handles, const uint64_t *object_flags,
+                    uint32_t handle_count, uint64_t *fence)
 {
-   if (!batch_data || !handles || handle_count == 0
+   if (!batch_data || !handles || !object_flags || !fence || handle_count == 0
       || handle_count > kRenderSubmitMaxObjects)
       return false;
+   *fence = kInvalidRenderFence;
+   if (queued_rendering_requested()) {
+      RenderQueueSubmit queued = {};
+      queued.header = MakeRenderAbiHeader(sizeof(queued));
+      queued.contextHandle = context;
+      queued.batchHandle = batch_handle;
+      queued.batchLength = batch_length;
+      queued.objectCount = handle_count;
+      for (uint32_t i = 0; i < handle_count; i++) {
+        queued.objects[i].handle = handles[i];
+        queued.objects[i].access = kRenderObjectRead;
+        if (handles[i] == batch_handle)
+           queued.objects[i].access |= kRenderObjectExecute;
+        else if (object_flags[i] & EXEC_OBJECT_WRITE)
+           queued.objects[i].access |= kRenderObjectWrite;
+      }
+      const status_t ioctl_status
+        = ioctl(fd, kRenderQueueSubmit, &queued, sizeof(queued));
+      const bool success = ioctl_status == B_OK && queued.status == B_OK
+        && queued.fence != kInvalidRenderFence;
+      if (success)
+        *fence = queued.fence;
+      if (crocus_haiku_debug_enabled()) {
+        fprintf(stderr, "crocus_queue_submit fence=%" B_PRIu64
+                " ioctl=%" B_PRId32 " status=%" B_PRId32
+                " commands=%" B_PRIu32 " primitives=%" B_PRIu32 "\n",
+                queued.fence, ioctl_status, queued.status,
+                queued.parsedCommandCount, queued.primitiveCount);
+      }
+      return success;
+   }
+
    RenderSubmit submit = {};
    submit.header = MakeRenderAbiHeader(sizeof(submit));
    submit.contextHandle = context;
@@ -257,6 +327,72 @@ crocus_haiku_submit(int fd, uint32_t context, uint32_t batch_handle,
       snprintf(logged_stall_case, sizeof(logged_stall_case), "%s", case_name);
    }
    return success;
+}
+
+extern "C" bool
+crocus_haiku_wait_fence(int fd, uint64_t fence, int64_t timeout_ns)
+{
+   if (fence == kInvalidRenderFence)
+      return true;
+   RenderQueueWait wait = {};
+   wait.header = MakeRenderAbiHeader(sizeof(wait));
+   wait.fence = fence;
+   wait.timeoutUs = timeout_ns < 0 ? -1 : timeout_ns / 1000;
+   const status_t ioctl_status
+      = ioctl(fd, kRenderQueueWait, &wait, sizeof(wait));
+   const bool success = ioctl_status == B_OK
+      && wait.result == kRenderFenceComplete && wait.status == B_OK;
+   if (crocus_haiku_debug_enabled() && (success || timeout_ns != 0)) {
+      fprintf(stderr, "crocus_queue_wait fence=%" B_PRIu64
+              " retired=%" B_PRIu64 " ioctl=%" B_PRId32
+              " status=%" B_PRId32 " result=%" B_PRIu32 "\n",
+              fence, wait.retiredFence, ioctl_status, wait.status,
+              static_cast<uint32_t>(wait.result));
+   }
+   return success;
+}
+
+extern "C" void
+crocus_haiku_drain_queue(int fd)
+{
+   if (!queued_rendering_requested())
+      return;
+   RenderQueueInfo info = {};
+   info.header = MakeRenderAbiHeader(sizeof(info));
+   if (ioctl(fd, kRenderQueueGetInfo, &info, sizeof(info)) != B_OK
+       || info.nextFence <= 1)
+      return;
+
+   RenderQueueWait wait = {};
+   wait.header = MakeRenderAbiHeader(sizeof(wait));
+   wait.fence = info.nextFence - 1;
+   wait.timeoutUs = -1;
+   ioctl(fd, kRenderQueueWait, &wait, sizeof(wait));
+}
+
+extern "C" void
+crocus_haiku_dump_queue_info(int fd)
+{
+   if (!queued_rendering_requested() || !crocus_haiku_debug_enabled())
+      return;
+   RenderQueueInfo info = {};
+   info.header = MakeRenderAbiHeader(sizeof(info));
+   const status_t ioctl_status
+      = ioctl(fd, kRenderQueueGetInfo, &info, sizeof(info));
+   fprintf(stderr, "crocus_queue_info ioctl=%" B_PRId32
+           " status=%" B_PRId32 " mode=%" B_PRIu32
+           " queued=%" B_PRIu32 " completions=%" B_PRIu32
+           " high_water=%" B_PRIu32 " submitted=%" B_PRIu64
+           " completed=%" B_PRIu64 " failed=%" B_PRIu64
+           " cancelled=%" B_PRIu64 " no_reset=%" B_PRIu64
+           " queue_us=%" B_PRIu64
+           "/%" B_PRIu64 " execution_us=%" B_PRIu64 "/%" B_PRIu64 "\n",
+           ioctl_status, info.status, info.mode, info.queuedJobs,
+           info.completionCount, info.queueHighWater, info.submittedJobs,
+           info.completedJobs, info.failedJobs, info.cancelledJobs,
+           info.noResetJobs,
+           info.totalQueueLatencyUs, info.maxQueueLatencyUs,
+           info.totalExecutionUs, info.maxExecutionUs);
 }
 
 extern "C" uint64_t

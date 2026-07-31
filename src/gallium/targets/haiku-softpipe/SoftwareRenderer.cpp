@@ -21,6 +21,10 @@
 #include <sys/time.h>
 #include <new>
 
+#ifdef CROCUS_HAIKU
+#include <common/intel_valleyview/RenderProtocol.h>
+#include <sys/ioctl.h>
+#endif
 
 #ifdef DEBUG
 #	define TRACE(x...) printf("SoftwareRenderer: " x)
@@ -276,6 +280,65 @@ SoftwareRenderer::Display(BBitmap *bitmap, BRect *updateRect)
 			}
 		}
 	}
+}
+
+
+bool
+SoftwareRenderer::DisplayRenderBuffer(int fd, uint32 handle, uint32 offset,
+	uint32 width, uint32 height, uint32 stride)
+{
+#ifdef CROCUS_HAIKU
+	if (!fDirectModeEnabled || handle == 0 || width == 0 || height == 0)
+		return false;
+	BAutolock lock(fInfoLocker);
+	if (fInfo == NULL || fInfo->pixel_format != B_RGB32
+		|| fInfo->bits_per_pixel != 32
+		|| fInfo->clip_list_count == 0
+		|| fInfo->clip_list_count > valleyview::kRenderMaxPresentRects) {
+		return false;
+	}
+
+	valleyview::RenderDirectPresent request = {};
+	request.header = valleyview::MakeRenderAbiHeader(sizeof(request));
+	request.sourceHandle = handle;
+	request.sourceOffset = offset;
+	request.sourceStride = stride;
+	request.sourceWidth = width;
+	request.sourceHeight = height;
+	for (uint32 index = 0; index < fInfo->clip_list_count; index++) {
+		const clipping_rect& clip = fInfo->clip_list[index];
+		const int32 sourceLeft = clip.left - fInfo->window_bounds.left;
+		const int32 sourceTop = clip.top - fInfo->window_bounds.top;
+		if (sourceLeft < 0 || sourceTop < 0 || clip.left < 0 || clip.top < 0)
+			continue;
+		const uint32 clipWidth = clip.right - clip.left + 1;
+		const uint32 clipHeight = clip.bottom - clip.top + 1;
+		if (clipWidth == 0 || clipHeight == 0
+			|| static_cast<uint32>(sourceLeft) + clipWidth > width
+			|| static_cast<uint32>(sourceTop) + clipHeight > height)
+			continue;
+		valleyview::RenderPresentRect& rect
+			= request.rects[request.rectCount++];
+		rect.sourceLeft = sourceLeft;
+		rect.sourceTop = sourceTop;
+		rect.destinationLeft = clip.left;
+		rect.destinationTop = clip.top;
+		rect.width = clipWidth - 1;
+		rect.height = clipHeight - 1;
+	}
+	if (request.rectCount == 0)
+		return false;
+	return ioctl(fd, valleyview::kRenderDirectPresent, &request,
+			sizeof(request)) == B_OK && request.status == B_OK;
+#else
+	(void)fd;
+	(void)handle;
+	(void)offset;
+	(void)width;
+	(void)height;
+	(void)stride;
+	return false;
+#endif
 }
 
 

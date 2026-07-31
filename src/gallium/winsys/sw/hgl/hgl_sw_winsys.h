@@ -27,6 +27,8 @@
 #ifndef _HGL_SOFTWAREWINSYS_H
 #define _HGL_SOFTWAREWINSYS_H
 
+#include <stdint.h>
+
 #ifdef __cplusplus
 class BBitmap;
 class BRect;
@@ -34,6 +36,11 @@ class BRect;
 class HGLWinsysContext {
 public:
 	virtual void Display(BBitmap *bitmap, BRect *updateRect) = 0;
+	virtual bool DisplayRenderBuffer(int fd, uint32_t handle, uint32_t offset,
+		uint32_t width, uint32_t height, uint32_t stride)
+	{
+		return false;
+	}
 };
 #endif
 

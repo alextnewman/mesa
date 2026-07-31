@@ -24,7 +24,11 @@ void *crocus_haiku_map_bo(int fd, uint32_t handle, uint64_t *size);
 bool crocus_haiku_close_bo(int fd, uint32_t handle);
 bool crocus_haiku_submit(int fd, uint32_t context, uint32_t batch_handle,
                          const void *batch_data, uint32_t batch_length,
-                         const uint32_t *handles, uint32_t handle_count);
+                         const uint32_t *handles, const uint64_t *object_flags,
+                         uint32_t handle_count, uint64_t *fence);
+bool crocus_haiku_wait_fence(int fd, uint64_t fence, int64_t timeout_ns);
+void crocus_haiku_drain_queue(int fd);
+void crocus_haiku_dump_queue_info(int fd);
 bool crocus_haiku_debug_enabled(void);
 uint64_t crocus_haiku_timestamp(void);
 

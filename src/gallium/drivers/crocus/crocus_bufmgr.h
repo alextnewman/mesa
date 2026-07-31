@@ -86,6 +86,9 @@ struct crocus_bo {
     * processes, so we don't know their state.
     */
    bool idle;
+#ifdef __HAIKU__
+   uint64_t haiku_fence;
+#endif
 
    int refcount;
    const char *name;

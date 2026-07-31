@@ -61,6 +61,10 @@
 extern bool crocus_haiku_present(void *context_private, const void *data,
                                  uint32_t width, uint32_t height,
                                  uint32_t stride);
+extern bool crocus_haiku_present_bo(void *context_private, int fd,
+                                    uint32_t handle, uint32_t offset,
+                                    uint32_t width, uint32_t height,
+                                    uint32_t stride);
 #endif
 
 #define genX_call(devinfo, func, ...)                   \
@@ -98,12 +102,20 @@ crocus_flush_frontbuffer(struct pipe_screen *_screen,
                          void *context_private, struct pipe_box *box)
 {
 #ifdef __HAIKU__
-   (void)_screen;
    (void)_pipe;
    (void)level;
    (void)layer;
    (void)box;
+   struct crocus_screen *screen = (struct crocus_screen *)_screen;
    struct crocus_resource *res = (struct crocus_resource *)resource;
+   crocus_bo_wait_rendering(res->bo);
+   const char *mode = getenv("VALLEYVIEW_GPU_MODE");
+   if (mode != NULL && strcmp(mode, "direct") == 0 &&
+       crocus_haiku_present_bo(context_private, screen->fd,
+                               res->bo->gem_handle, res->offset,
+                               resource->width0, resource->height0,
+                               res->surf.row_pitch_B))
+      return;
    const uint8_t *map = crocus_bo_map(NULL, res->bo, MAP_READ);
    if (map)
       crocus_haiku_present(context_private, map + res->offset,
