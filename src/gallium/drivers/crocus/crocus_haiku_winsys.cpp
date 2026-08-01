@@ -385,12 +385,14 @@ crocus_haiku_dump_queue_info(int fd)
            " high_water=%" B_PRIu32 " submitted=%" B_PRIu64
            " completed=%" B_PRIu64 " failed=%" B_PRIu64
            " cancelled=%" B_PRIu64 " no_reset=%" B_PRIu64
+           " direct=%" B_PRIu64 "/%" B_PRIu64
            " queue_us=%" B_PRIu64
            "/%" B_PRIu64 " execution_us=%" B_PRIu64 "/%" B_PRIu64 "\n",
            ioctl_status, info.status, info.mode, info.queuedJobs,
            info.completionCount, info.queueHighWater, info.submittedJobs,
            info.completedJobs, info.failedJobs, info.cancelledJobs,
-           info.noResetJobs,
+           info.noResetJobs, info.directPresents,
+           info.directPresentFailures,
            info.totalQueueLatencyUs, info.maxQueueLatencyUs,
            info.totalExecutionUs, info.maxExecutionUs);
 }

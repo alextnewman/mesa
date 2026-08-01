@@ -18,8 +18,15 @@ crocus_haiku_present_bo(void* contextPrivate, int fd, uint32 handle,
 	if (contextPrivate == NULL)
 		return false;
 	HGLWinsysContext* context = static_cast<HGLWinsysContext*>(contextPrivate);
-	return context->DisplayRenderBuffer(fd, handle, offset, width, height,
-		stride);
+	const bool presented = context->DisplayRenderBuffer(fd, handle, offset,
+		width, height, stride);
+	if (crocus_haiku_debug_enabled()) {
+		printf("crocus_direct_present handle=%" B_PRIu32
+			" size=%" B_PRIu32 "x%" B_PRIu32 " stride=%" B_PRIu32
+			" status=%s\n", handle, width, height, stride,
+			presented ? "ok" : "fallback");
+	}
+	return presented;
 }
 
 
