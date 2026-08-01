@@ -329,17 +329,19 @@ crocus_haiku_submit(int fd, uint32_t context, uint32_t batch_handle,
    return success;
 }
 
-extern "C" bool
+extern "C" int
 crocus_haiku_wait_fence(int fd, uint64_t fence, int64_t timeout_ns)
 {
    if (fence == kInvalidRenderFence)
-      return true;
+      return 1;
    RenderQueueWait wait = {};
    wait.header = MakeRenderAbiHeader(sizeof(wait));
    wait.fence = fence;
    wait.timeoutUs = timeout_ns < 0 ? -1 : timeout_ns / 1000;
-   const status_t ioctl_status
-      = ioctl(fd, kRenderQueueWait, &wait, sizeof(wait));
+   status_t ioctl_status;
+   do {
+      ioctl_status = ioctl(fd, kRenderQueueWait, &wait, sizeof(wait));
+   } while (ioctl_status == B_INTERRUPTED);
    const bool success = ioctl_status == B_OK
       && wait.result == kRenderFenceComplete && wait.status == B_OK;
    if (crocus_haiku_debug_enabled() && (success || timeout_ns != 0)) {
@@ -349,7 +351,11 @@ crocus_haiku_wait_fence(int fd, uint64_t fence, int64_t timeout_ns)
               fence, wait.retiredFence, ioctl_status, wait.status,
               static_cast<uint32_t>(wait.result));
    }
-   return success;
+   if (success)
+      return 1;
+   if (ioctl_status == B_WOULD_BLOCK || ioctl_status == B_TIMED_OUT)
+      return 0;
+   return -1;
 }
 
 extern "C" void
@@ -395,6 +401,29 @@ crocus_haiku_dump_queue_info(int fd)
            info.directPresentFailures,
            info.totalQueueLatencyUs, info.maxQueueLatencyUs,
            info.totalExecutionUs, info.maxExecutionUs);
+
+   for (;;) {
+      RenderQueueCompletion completion = {};
+      completion.header = MakeRenderAbiHeader(sizeof(completion));
+      const status_t dequeue_status
+         = ioctl(fd, kRenderQueueDequeue, &completion, sizeof(completion));
+      if (dequeue_status != B_OK)
+         break;
+      fprintf(stderr, "crocus_queue_completion fence=%" B_PRIu64
+             " result=%" B_PRIu32 " status=%" B_PRId32
+             " stage=%" B_PRIu32 " flags=%#08" B_PRIx32
+             " commands=%" B_PRIu32 " primitives=%" B_PRIu32
+             " cleanup=%" B_PRId32 "/%" B_PRId32 "/%" B_PRId32
+             "/%" B_PRId32 "/%" B_PRId32 "/%" B_PRId32 "\n",
+             completion.fence, static_cast<uint32_t>(completion.result),
+             completion.status, static_cast<uint32_t>(completion.stage),
+             completion.diagnosticFlags, completion.parsedCommandCount,
+             completion.primitiveCount, completion.resetStatus,
+             completion.ringRestoreStatus, completion.cacheRestoreStatus,
+             completion.ppgttControlRestoreStatus,
+             completion.forcewakeReleaseStatus,
+             completion.wakeRestoreStatus);
+   }
 }
 
 extern "C" uint64_t

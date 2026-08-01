@@ -88,6 +88,7 @@ struct crocus_bo {
    bool idle;
 #ifdef __HAIKU__
    uint64_t haiku_fence;
+   bool haiku_failed;
 #endif
 
    int refcount;

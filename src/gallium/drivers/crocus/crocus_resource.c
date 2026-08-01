@@ -1384,7 +1384,7 @@ crocus_unmap_s8(struct crocus_transfer *map)
       uint8_t *tiled_s8_map =
          crocus_bo_map(map->dbg, res->bo, (xfer->usage | MAP_RAW) & MAP_FLAGS);
 
-      for (int s = 0; s < box->depth; s++) {
+      for (int s = 0; tiled_s8_map && s < box->depth; s++) {
          unsigned x0_el, y0_el;
          get_image_offset_el(surf, xfer->level, box->z + s, &x0_el, &y0_el);
 
@@ -1431,6 +1431,11 @@ crocus_map_s8(struct crocus_transfer *map)
       uint8_t *untiled_s8_map = map->ptr;
       uint8_t *tiled_s8_map =
          crocus_bo_map(map->dbg, res->bo, (xfer->usage | MAP_RAW) & MAP_FLAGS);
+      if (!tiled_s8_map) {
+         free(map->buffer);
+         map->buffer = map->ptr = NULL;
+         return;
+      }
 
       for (int s = 0; s < box->depth; s++) {
          unsigned x0_el, y0_el;
@@ -1489,7 +1494,7 @@ crocus_unmap_tiled_memcpy(struct crocus_transfer *map)
       char *dst =
          crocus_bo_map(map->dbg, res->bo, (xfer->usage | MAP_RAW) & MAP_FLAGS);
 
-      for (int s = 0; s < box->depth; s++) {
+      for (int s = 0; dst && s < box->depth; s++) {
          unsigned x1, x2, y1, y2;
          tile_extents(surf, box, xfer->level, s, &x1, &x2, &y1, &y2);
 
@@ -1531,6 +1536,11 @@ crocus_map_tiled_memcpy(struct crocus_transfer *map)
    if (!(xfer->usage & PIPE_MAP_DISCARD_RANGE)) {
       char *src =
          crocus_bo_map(map->dbg, res->bo, (xfer->usage | MAP_RAW) & MAP_FLAGS);
+      if (!src) {
+         os_free_aligned(map->buffer);
+         map->buffer = map->ptr = NULL;
+         return;
+      }
 
       for (int s = 0; s < box->depth; s++) {
          unsigned x1, x2, y1, y2;
@@ -1561,6 +1571,10 @@ crocus_map_direct(struct crocus_transfer *map)
    struct crocus_resource *res = (struct crocus_resource *) xfer->resource;
 
    void *ptr = crocus_bo_map(map->dbg, res->bo, xfer->usage & MAP_FLAGS);
+   if (!ptr) {
+      map->ptr = NULL;
+      return;
+   }
 
    if (res->base.b.target == PIPE_BUFFER) {
       xfer->stride = 0;
@@ -1738,6 +1752,14 @@ crocus_transfer_map(struct pipe_context *ctx,
       }
    }
 
+#ifdef __HAIKU__
+   if (!map->ptr) {
+      pipe_resource_reference(&xfer->resource, NULL);
+      free(map);
+      *ptransfer = NULL;
+      return NULL;
+   }
+#endif
    return map->ptr;
 }
 

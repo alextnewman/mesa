@@ -110,7 +110,8 @@ crocus_flush_frontbuffer(struct pipe_screen *_screen,
    struct crocus_resource *res = (struct crocus_resource *)resource;
    crocus_bo_wait_rendering(res->bo);
    const char *mode = getenv("VALLEYVIEW_GPU_MODE");
-   if (mode != NULL && strcmp(mode, "direct") == 0 &&
+   if (!res->bo->haiku_failed &&
+       mode != NULL && strcmp(mode, "direct") == 0 &&
        crocus_haiku_present_bo(context_private, screen->fd,
                                res->bo->gem_handle, res->offset,
                                resource->width0, resource->height0,

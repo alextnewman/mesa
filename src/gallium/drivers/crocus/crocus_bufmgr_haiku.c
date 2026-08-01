@@ -96,11 +96,21 @@ crocus_bo_map(struct pipe_debug_callback *dbg, struct crocus_bo *bo,
               unsigned flags)
 {
    (void)dbg;
-   if (bo->haiku_fence != 0
-       && !crocus_haiku_wait_fence(bo->bufmgr->fd, bo->haiku_fence, -1))
+   if (bo->haiku_fence != 0) {
+      int wait = crocus_haiku_wait_fence(bo->bufmgr->fd, bo->haiku_fence, -1);
+      if (wait <= 0) {
+         if (wait < 0) {
+            bo->haiku_fence = 0;
+            bo->haiku_failed = true;
+            bo->idle = true;
+         }
+         return NULL;
+      }
+      bo->haiku_fence = 0;
+      bo->idle = true;
+   }
+   if (bo->haiku_failed)
       return NULL;
-   bo->haiku_fence = 0;
-   bo->idle = true;
    if (!bo->map_cpu) {
       uint64_t size;
       bo->map_cpu = crocus_haiku_map_bo(bo->bufmgr->fd, bo->gem_handle,
@@ -118,9 +128,11 @@ crocus_bo_wait_rendering(struct crocus_bo *bo)
 {
    if (!bo || bo->haiku_fence == 0)
       return;
-   if (crocus_haiku_wait_fence(bo->bufmgr->fd, bo->haiku_fence, -1)) {
+   int wait = crocus_haiku_wait_fence(bo->bufmgr->fd, bo->haiku_fence, -1);
+   if (wait != 0) {
       bo->haiku_fence = 0;
       bo->idle = true;
+      bo->haiku_failed = wait < 0;
    }
 }
 
@@ -161,9 +173,11 @@ crocus_bo_busy(struct crocus_bo *bo)
 {
    if (!bo || bo->haiku_fence == 0)
       return 0;
-   if (crocus_haiku_wait_fence(bo->bufmgr->fd, bo->haiku_fence, 0)) {
+   int wait = crocus_haiku_wait_fence(bo->bufmgr->fd, bo->haiku_fence, 0);
+   if (wait != 0) {
       bo->haiku_fence = 0;
       bo->idle = true;
+      bo->haiku_failed = wait < 0;
       return 0;
    }
    return 1;
@@ -221,13 +235,15 @@ int
 crocus_bo_wait(struct crocus_bo *bo, int64_t timeout_ns)
 {
    if (!bo || bo->haiku_fence == 0)
-      return 0;
-   if (!crocus_haiku_wait_fence(bo->bufmgr->fd, bo->haiku_fence,
-                                timeout_ns))
+      return bo && bo->haiku_failed ? -EIO : 0;
+   int wait = crocus_haiku_wait_fence(bo->bufmgr->fd, bo->haiku_fence,
+                                      timeout_ns);
+   if (wait == 0)
       return -ETIME;
    bo->haiku_fence = 0;
    bo->idle = true;
-   return 0;
+   bo->haiku_failed = wait < 0;
+   return wait < 0 ? -EIO : 0;
 }
 
 uint32_t
