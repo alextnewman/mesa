@@ -18,6 +18,7 @@
 #include <GraphicsDefs.h>
 #include <Screen.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <sys/time.h>
 #include <new>
 
@@ -328,8 +329,15 @@ SoftwareRenderer::DisplayRenderBuffer(int fd, uint32 handle, uint32 offset,
 	}
 	if (request.rectCount == 0)
 		return false;
-	return ioctl(fd, valleyview::kRenderDirectPresent, &request,
-			sizeof(request)) == B_OK && request.status == B_OK;
+	const status_t ioctlStatus = ioctl(fd, valleyview::kRenderDirectPresent,
+		&request, sizeof(request));
+	if (getenv("VALLEYVIEW_GPU_DEBUG") != NULL) {
+		fprintf(stderr, "crocus_direct_ioctl rects=%" B_PRIu32
+			" ioctl=%" B_PRId32 " status=%" B_PRId32
+			" elapsed_us=%" B_PRIu64 "\n", request.rectCount, ioctlStatus,
+			request.status, request.elapsedUs);
+	}
+	return ioctlStatus == B_OK && request.status == B_OK;
 #else
 	(void)fd;
 	(void)handle;

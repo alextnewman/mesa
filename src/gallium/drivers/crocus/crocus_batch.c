@@ -137,11 +137,13 @@ decode_get_bo(void *v_batch, bool ppgtt, uint64_t address)
       uint64_t bo_address = bo->gtt_offset & (~0ull >> 16);
 
       if (address >= bo_address && address < bo_address + bo->size) {
+         void *map = crocus_bo_map(batch->dbg, bo, MAP_READ);
+         if (!map)
+            return (struct intel_batch_decode_bo) { };
          return (struct intel_batch_decode_bo){
             .addr = address,
             .size = bo->size,
-            .map = crocus_bo_map(batch->dbg, bo, MAP_READ) +
-                   (address - bo_address),
+            .map = map + (address - bo_address),
          };
       }
    }
@@ -176,6 +178,10 @@ static void
 decode_batch(struct crocus_batch *batch)
 {
    void *map = crocus_bo_map(batch->dbg, batch->exec_bos[0], MAP_READ);
+   if (!map) {
+      fprintf(stderr, "crocus_decode_skip reason=batch-fence-failed\n");
+      return;
+   }
    intel_print_batch(&batch->decoder, map, batch->primary_batch_size,
                      batch->exec_bos[0]->gtt_offset, false);
 }
