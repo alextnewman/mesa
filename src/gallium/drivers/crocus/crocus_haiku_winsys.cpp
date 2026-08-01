@@ -295,6 +295,22 @@ crocus_haiku_submit(int fd, uint32_t context, uint32_t batch_handle,
    }
    if (crocus_haiku_debug_enabled() && !success
        && strcmp(logged_stall_case, case_name) != 0) {
+      fprintf(stderr, "crocus_submit_cleanup case=%s sequence=%" B_PRIu32
+              " flags=%#08" B_PRIx32
+              " cleanup=%" B_PRId32 "/%" B_PRId32 "/%" B_PRId32
+              "/%" B_PRId32 "/%" B_PRId32 "/%" B_PRId32
+              " active=%#08" B_PRIx32 "/%#08" B_PRIx32
+              "/%#08" B_PRIx32 "/%#08" B_PRIx32
+              " after=%#08" B_PRIx32 "/%#08" B_PRIx32
+              "/%#08" B_PRIx32 "/%#08" B_PRIx32 "\n",
+              case_name, submit.sequence, submit.diagnosticFlags,
+              submit.resetStatus, submit.ringRestoreStatus,
+              submit.cacheRestoreStatus, submit.ppgttControlRestoreStatus,
+              submit.forcewakeReleaseStatus, submit.wakeRestoreStatus,
+              submit.active.head, submit.active.tail, submit.active.ccid,
+              submit.active.contextControl, submit.after.head,
+              submit.after.tail, submit.after.ccid,
+              submit.after.contextControl);
       fprintf(stderr, "crocus_submit_stall case=%s sequence=%" B_PRIu32
               " head=%#08" B_PRIx32 " tail=%#08" B_PRIx32
               " acthd=%#08" B_PRIx32 " ipehr=%#08" B_PRIx32

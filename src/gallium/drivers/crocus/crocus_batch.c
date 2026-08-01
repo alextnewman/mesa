@@ -44,6 +44,7 @@
 #ifdef __HAIKU__
 #include "crocus_haiku_winsys.h"
 #include "intel/common/intel_clflush.h"
+#include <unistd.h>
 #endif
 
 #include "drm-uapi/i915_drm.h"
@@ -1021,6 +1022,14 @@ _crocus_batch_flush(struct crocus_batch *batch, const char *file, int line)
          decode_batch(batch);
       }
    }
+
+#ifdef __HAIKU__
+   if (ret < 0) {
+      fprintf(stderr, "crocus: Haiku batch submission failed: %s\n",
+              strerror(-ret));
+      _exit(1);
+   }
+#endif
 
    for (int i = 0; i < batch->exec_count; i++) {
       struct crocus_bo *bo = batch->exec_bos[i];
