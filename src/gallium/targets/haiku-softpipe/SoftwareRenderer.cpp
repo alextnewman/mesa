@@ -337,20 +337,46 @@ SoftwareRenderer::DisplayRenderBuffer(int fd, uint32 handle, uint32 offset,
 	}
 	if (request.rectCount == 0)
 		return false;
-	const status_t ioctlStatus = ioctl(fd, valleyview::kRenderDirectPresent,
-		&request, sizeof(request));
+	uint32 burstCount = 1;
+	const char* burst = getenv("VALLEYVIEW_GPU_PRESENT_BURST");
+	if (burst != NULL) {
+		char* end;
+		const unsigned long parsed = strtoul(burst, &end, 10);
+		if (*end == '\0' && parsed >= 1 && parsed <= 16)
+			burstCount = static_cast<uint32>(parsed);
+	}
+	status_t ioctlStatuses[16] = {};
+	int32 requestStatuses[16] = {};
+	uint64 fences[16] = {};
+	uint64 enqueueTimes[16] = {};
+	bool success = true;
+	for (uint32 index = 0; index < burstCount; index++) {
+		ioctlStatuses[index] = ioctl(fd,
+			valleyview::kRenderDirectPresent, &request, sizeof(request));
+		requestStatuses[index] = request.status;
+		fences[index] = request.fence;
+		enqueueTimes[index] = request.elapsedUs;
+		if (ioctlStatuses[index] != B_OK || request.status != B_OK
+			|| request.fence == valleyview::kInvalidRenderFence) {
+			success = false;
+			burstCount = index + 1;
+			break;
+		}
+	}
 	if (getenv("VALLEYVIEW_GPU_DEBUG") != NULL) {
-		fprintf(stderr, "crocus_direct_ioctl rects=%" B_PRIu32
-			" ioctl=%" B_PRId32 " status=%" B_PRId32
-			" fence=%" B_PRIu64 " enqueue_us=%" B_PRIu64 "\n",
-			request.rectCount, ioctlStatus, request.status, request.fence,
-			request.elapsedUs);
+		for (uint32 index = 0; index < burstCount; index++) {
+			fprintf(stderr, "crocus_direct_ioctl burst=%" B_PRIu32
+				"/%" B_PRIu32 " rects=%" B_PRIu32
+				" ioctl=%" B_PRId32 " status=%" B_PRId32
+				" fence=%" B_PRIu64 " enqueue_us=%" B_PRIu64 "\n",
+				index + 1, burstCount, request.rectCount,
+				ioctlStatuses[index], requestStatuses[index], fences[index],
+				enqueueTimes[index]);
+		}
 	}
-	if (ioctlStatus != B_OK || request.status != B_OK
-		|| request.fence == valleyview::kInvalidRenderFence) {
+	if (!success)
 		return false;
-	}
-	*fence = request.fence;
+	*fence = fences[burstCount - 1];
 	return true;
 #else
 	(void)fd;
