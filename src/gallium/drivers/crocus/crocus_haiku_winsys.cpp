@@ -143,9 +143,22 @@ crocus_haiku_create_context(int fd)
       return 0;
    if (bootstrap_submission(fd, context.handle)) {
       if (queued_rendering_requested()) {
+         RenderDeviceInfo info;
+         if (!read_render_info(fd, &info)) {
+            RenderContextDestroy destroy = {};
+            destroy.header = MakeRenderAbiHeader(sizeof(destroy));
+            destroy.handle = context.handle;
+            ioctl(fd, kRenderDestroyContext, &destroy, sizeof(destroy));
+            return 0;
+         }
          RenderQueueConfigure configure = {};
          configure.header = MakeRenderAbiHeader(sizeof(configure));
          configure.mode = requested_queue_mode();
+         if (configure.mode == kRenderQueueModeDirectPresent
+             && (info.capabilities
+                 & kRenderCapabilityDirectGpuPresent) == 0) {
+            configure.mode = kRenderQueueModeAsynchronous;
+         }
          const char *fault = getenv("VALLEYVIEW_GPU_FAULT");
          if (fault != NULL && strcmp(fault, "next") == 0)
             configure.flags = kRenderQueueFailNextSubmission;
@@ -392,6 +405,19 @@ crocus_haiku_drain_queue(int fd)
    ioctl(fd, kRenderQueueWait, &wait, sizeof(wait));
 }
 
+extern "C" bool
+crocus_haiku_wait_latest(int fd)
+{
+   if (!queued_rendering_requested())
+      return true;
+   RenderQueueInfo info = {};
+   info.header = MakeRenderAbiHeader(sizeof(info));
+   if (ioctl(fd, kRenderQueueGetInfo, &info, sizeof(info)) != B_OK)
+      return false;
+   return info.nextFence <= 1
+      || crocus_haiku_wait_fence(fd, info.nextFence - 1, -1) == 1;
+}
+
 extern "C" void
 crocus_haiku_dump_queue_info(int fd)
 {
@@ -407,14 +433,16 @@ crocus_haiku_dump_queue_info(int fd)
            " high_water=%" B_PRIu32 " submitted=%" B_PRIu64
            " completed=%" B_PRIu64 " failed=%" B_PRIu64
            " cancelled=%" B_PRIu64 " no_reset=%" B_PRIu64
-           " direct=%" B_PRIu64 "/%" B_PRIu64
+           " direct=%" B_PRIu64 "/%" B_PRIu64 "/%" B_PRIu64
+           "/%" B_PRIu64
            " queue_us=%" B_PRIu64
            "/%" B_PRIu64 " execution_us=%" B_PRIu64 "/%" B_PRIu64 "\n",
            ioctl_status, info.status, info.mode, info.queuedJobs,
            info.completionCount, info.queueHighWater, info.submittedJobs,
            info.completedJobs, info.failedJobs, info.cancelledJobs,
            info.noResetJobs, info.directPresents,
-           info.directPresentFailures,
+           info.directPresentFailures, info.directPresentsQueued,
+           info.directPresentsDropped,
            info.totalQueueLatencyUs, info.maxQueueLatencyUs,
            info.totalExecutionUs, info.maxExecutionUs);
 
@@ -428,12 +456,14 @@ crocus_haiku_dump_queue_info(int fd)
       fprintf(stderr, "crocus_queue_completion fence=%" B_PRIu64
              " result=%" B_PRIu32 " status=%" B_PRId32
              " stage=%" B_PRIu32 " flags=%#08" B_PRIx32
+             " diagnostics=%#08" B_PRIx32
              " commands=%" B_PRIu32 " primitives=%" B_PRIu32
              " cleanup=%" B_PRId32 "/%" B_PRId32 "/%" B_PRId32
              "/%" B_PRId32 "/%" B_PRId32 "/%" B_PRId32 "\n",
              completion.fence, static_cast<uint32_t>(completion.result),
              completion.status, static_cast<uint32_t>(completion.stage),
-             completion.diagnosticFlags, completion.parsedCommandCount,
+             completion.flags, completion.diagnosticFlags,
+             completion.parsedCommandCount,
              completion.primitiveCount, completion.resetStatus,
              completion.ringRestoreStatus, completion.cacheRestoreStatus,
              completion.ppgttControlRestoreStatus,

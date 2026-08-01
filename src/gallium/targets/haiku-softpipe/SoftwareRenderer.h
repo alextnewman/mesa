@@ -30,7 +30,8 @@ public:
 			void				Display(BBitmap* bitmap, BRect* updateRect);
 			bool				DisplayRenderBuffer(int fd, uint32 handle,
 									uint32 offset, uint32 width,
-									uint32 height, uint32 stride);
+									uint32 height, uint32 stride,
+									uint64* fence);
 
 			void				SwapBuffers(bool vsync = false);
 			void				Draw(BRect updateRect);
@@ -47,6 +48,7 @@ private:
 			context_id			fContextID;
 
 			bool				fDirectModeEnabled;
+			uint64				fPresentStreamId;
 			direct_buffer_info*	fInfo;
 			BLocker				fInfoLocker;
 			ulong				fOptions;

@@ -64,7 +64,7 @@ extern bool crocus_haiku_present(void *context_private, const void *data,
 extern bool crocus_haiku_present_bo(void *context_private, int fd,
                                     uint32_t handle, uint32_t offset,
                                     uint32_t width, uint32_t height,
-                                    uint32_t stride);
+                                    uint32_t stride, uint64_t *fence);
 #endif
 
 #define genX_call(devinfo, func, ...)                   \
@@ -108,15 +108,23 @@ crocus_flush_frontbuffer(struct pipe_screen *_screen,
    (void)box;
    struct crocus_screen *screen = (struct crocus_screen *)_screen;
    struct crocus_resource *res = (struct crocus_resource *)resource;
-   crocus_bo_wait_rendering(res->bo);
    const char *mode = getenv("VALLEYVIEW_GPU_MODE");
-   if (!res->bo->haiku_failed &&
-       mode != NULL && strcmp(mode, "direct") == 0 &&
+   uint64_t present_fence = 0;
+   if (!res->bo->haiku_failed && mode != NULL &&
+       strcmp(mode, "direct") == 0 &&
        crocus_haiku_present_bo(context_private, screen->fd,
                                res->bo->gem_handle, res->offset,
                                resource->width0, resource->height0,
-                               res->surf.row_pitch_B))
+                               res->surf.row_pitch_B, &present_fence)) {
+      if (present_fence > res->bo->haiku_fence)
+         res->bo->haiku_fence = present_fence;
+      res->bo->idle = false;
       return;
+   }
+   if (mode != NULL && strcmp(mode, "direct") == 0
+       && !crocus_haiku_wait_latest(screen->fd))
+      return;
+   crocus_bo_wait_rendering(res->bo);
    const uint8_t *map = crocus_bo_map(NULL, res->bo, MAP_READ);
    if (map)
       crocus_haiku_present(context_private, map + res->offset,

@@ -39,6 +39,8 @@
 
 extern const char* color_space_name(color_space space);
 
+static uint64 sNextPresentStreamId;
+
 
 extern "C" _EXPORT BGLRenderer*
 instantiate_gl_renderer(BGLView *view, ulong opts)
@@ -159,6 +161,7 @@ SoftwareRenderer::SoftwareRenderer(BGLView *view, ulong options)
 	fContextObj(NULL),
 	fContextID(-1),
 	fDirectModeEnabled(false),
+	fPresentStreamId(__sync_add_and_fetch(&sNextPresentStreamId, 1)),
 	fInfo(NULL),
 	fInfoLocker("info locker"),
 	fOptions(options),
@@ -286,9 +289,12 @@ SoftwareRenderer::Display(BBitmap *bitmap, BRect *updateRect)
 
 bool
 SoftwareRenderer::DisplayRenderBuffer(int fd, uint32 handle, uint32 offset,
-	uint32 width, uint32 height, uint32 stride)
+	uint32 width, uint32 height, uint32 stride, uint64* fence)
 {
 #ifdef CROCUS_HAIKU
+	if (fence == NULL)
+		return false;
+	*fence = valleyview::kInvalidRenderFence;
 	if (!fDirectModeEnabled || handle == 0 || width == 0 || height == 0)
 		return false;
 	BAutolock lock(fInfoLocker);
@@ -301,11 +307,13 @@ SoftwareRenderer::DisplayRenderBuffer(int fd, uint32 handle, uint32 offset,
 
 	valleyview::RenderDirectPresent request = {};
 	request.header = valleyview::MakeRenderAbiHeader(sizeof(request));
+	request.flags = valleyview::kRenderDirectPresentAsynchronous;
 	request.sourceHandle = handle;
 	request.sourceOffset = offset;
 	request.sourceStride = stride;
 	request.sourceWidth = width;
 	request.sourceHeight = height;
+	request.streamId = fPresentStreamId;
 	for (uint32 index = 0; index < fInfo->clip_list_count; index++) {
 		const clipping_rect& clip = fInfo->clip_list[index];
 		const int32 sourceLeft = clip.left - fInfo->window_bounds.left;
@@ -334,10 +342,16 @@ SoftwareRenderer::DisplayRenderBuffer(int fd, uint32 handle, uint32 offset,
 	if (getenv("VALLEYVIEW_GPU_DEBUG") != NULL) {
 		fprintf(stderr, "crocus_direct_ioctl rects=%" B_PRIu32
 			" ioctl=%" B_PRId32 " status=%" B_PRId32
-			" elapsed_us=%" B_PRIu64 "\n", request.rectCount, ioctlStatus,
-			request.status, request.elapsedUs);
+			" fence=%" B_PRIu64 " enqueue_us=%" B_PRIu64 "\n",
+			request.rectCount, ioctlStatus, request.status, request.fence,
+			request.elapsedUs);
 	}
-	return ioctlStatus == B_OK && request.status == B_OK;
+	if (ioctlStatus != B_OK || request.status != B_OK
+		|| request.fence == valleyview::kInvalidRenderFence) {
+		return false;
+	}
+	*fence = request.fence;
+	return true;
 #else
 	(void)fd;
 	(void)handle;
@@ -345,6 +359,7 @@ SoftwareRenderer::DisplayRenderBuffer(int fd, uint32 handle, uint32 offset,
 	(void)width;
 	(void)height;
 	(void)stride;
+	(void)fence;
 	return false;
 #endif
 }

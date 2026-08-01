@@ -13,18 +13,19 @@
 
 extern "C" bool
 crocus_haiku_present_bo(void* contextPrivate, int fd, uint32 handle,
-	uint32 offset, uint32 width, uint32 height, uint32 stride)
+	uint32 offset, uint32 width, uint32 height, uint32 stride, uint64* fence)
 {
 	if (contextPrivate == NULL)
 		return false;
 	HGLWinsysContext* context = static_cast<HGLWinsysContext*>(contextPrivate);
 	const bool presented = context->DisplayRenderBuffer(fd, handle, offset,
-		width, height, stride);
+		width, height, stride, fence);
 	if (crocus_haiku_debug_enabled()) {
 		printf("crocus_direct_present handle=%" B_PRIu32
 			" size=%" B_PRIu32 "x%" B_PRIu32 " stride=%" B_PRIu32
-			" status=%s\n", handle, width, height, stride,
-			presented ? "ok" : "fallback");
+			" fence=%" B_PRIu64 " status=%s\n", handle, width, height,
+			stride, fence != NULL ? *fence : 0,
+			presented ? "queued" : "fallback");
 	}
 	return presented;
 }

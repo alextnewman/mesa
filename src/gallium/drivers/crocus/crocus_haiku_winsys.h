@@ -28,6 +28,7 @@ bool crocus_haiku_submit(int fd, uint32_t context, uint32_t batch_handle,
                          uint32_t handle_count, uint64_t *fence);
 int crocus_haiku_wait_fence(int fd, uint64_t fence, int64_t timeout_ns);
 void crocus_haiku_drain_queue(int fd);
+bool crocus_haiku_wait_latest(int fd);
 void crocus_haiku_dump_queue_info(int fd);
 bool crocus_haiku_debug_enabled(void);
 uint64_t crocus_haiku_timestamp(void);

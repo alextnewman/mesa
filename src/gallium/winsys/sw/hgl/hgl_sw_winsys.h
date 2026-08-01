@@ -37,7 +37,7 @@ class HGLWinsysContext {
 public:
 	virtual void Display(BBitmap *bitmap, BRect *updateRect) = 0;
 	virtual bool DisplayRenderBuffer(int fd, uint32_t handle, uint32_t offset,
-		uint32_t width, uint32_t height, uint32_t stride)
+		uint32_t width, uint32_t height, uint32_t stride, uint64_t* fence)
 	{
 		return false;
 	}
