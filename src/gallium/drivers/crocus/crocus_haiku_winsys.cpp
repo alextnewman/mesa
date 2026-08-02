@@ -67,6 +67,14 @@ crocus_haiku_get_device_info(int fd, struct intel_device_info *devinfo)
       && intel_get_device_info_from_pci_id(info.deviceId, devinfo);
 }
 
+extern "C" uint64_t
+crocus_haiku_client_memory_limit(int fd)
+{
+   RenderDeviceInfo info;
+   return read_render_info(fd, &info) && info.maxClientBytes != 0
+      ? info.maxClientBytes : 64ull * 1024 * 1024;
+}
+
 static bool
 prove_rcs(int fd)
 {
@@ -435,6 +443,10 @@ crocus_haiku_dump_queue_info(int fd)
            " cancelled=%" B_PRIu64 " no_reset=%" B_PRIu64
            " direct=%" B_PRIu64 "/%" B_PRIu64 "/%" B_PRIu64
            "/%" B_PRIu64
+           " persistent=%" B_PRIu64 "/%" B_PRIu64 "/%" B_PRIu64
+           "/%" B_PRIu64 "/%" B_PRIu64 "/%" B_PRIu64
+           " ggtt=%" B_PRIu64 "/%" B_PRIu64 "/%" B_PRIu64
+           "/%" B_PRIu64
            " queue_us=%" B_PRIu64
            "/%" B_PRIu64 " execution_us=%" B_PRIu64 "/%" B_PRIu64 "\n",
            ioctl_status, info.status, info.mode, info.queuedJobs,
@@ -443,6 +455,11 @@ crocus_haiku_dump_queue_info(int fd)
            info.noResetJobs, info.directPresents,
            info.directPresentFailures, info.directPresentsQueued,
            info.directPresentsDropped,
+           info.persistentClaims, info.persistentContextSwitches,
+           info.persistentContextReuses, info.persistentReleases,
+           info.persistentFaultResets, info.persistentRestoreFailures,
+           info.ggttBinds, info.ggttEvictions, info.ggttResidentBytes,
+           info.ggttResidentMaxBytes,
            info.totalQueueLatencyUs, info.maxQueueLatencyUs,
            info.totalExecutionUs, info.maxExecutionUs);
 

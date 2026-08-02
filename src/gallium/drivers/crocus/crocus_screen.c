@@ -177,8 +177,7 @@ static uint64_t
 get_aperture_size(int fd)
 {
 #ifdef __HAIKU__
-   (void)fd;
-   return 64ull * 1024 * 1024;
+   return crocus_haiku_client_memory_limit(fd);
 #else
    struct drm_i915_gem_get_aperture aperture = {};
    intel_ioctl(fd, DRM_IOCTL_I915_GEM_GET_APERTURE, &aperture);

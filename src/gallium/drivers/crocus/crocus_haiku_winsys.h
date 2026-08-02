@@ -16,6 +16,7 @@ extern "C" {
 struct intel_device_info;
 
 bool crocus_haiku_get_device_info(int fd, struct intel_device_info *devinfo);
+uint64_t crocus_haiku_client_memory_limit(int fd);
 uint32_t crocus_haiku_create_context(int fd);
 void crocus_haiku_destroy_context(int fd, uint32_t context);
 bool crocus_haiku_create_bo(int fd, uint64_t size, uint32_t *handle,
