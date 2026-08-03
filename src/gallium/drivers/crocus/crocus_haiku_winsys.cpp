@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <sys/ioctl.h>
 #include <string.h>
+#include <unistd.h>
 
 using namespace valleyview;
 
@@ -474,18 +475,25 @@ crocus_haiku_dump_queue_info(int fd)
              " result=%" B_PRIu32 " status=%" B_PRId32
              " stage=%" B_PRIu32 " flags=%#08" B_PRIx32
              " diagnostics=%#08" B_PRIx32
+             " retained=%#08" B_PRIx32
              " commands=%" B_PRIu32 " primitives=%" B_PRIu32
              " cleanup=%" B_PRId32 "/%" B_PRId32 "/%" B_PRId32
              "/%" B_PRId32 "/%" B_PRId32 "/%" B_PRId32 "\n",
              completion.fence, static_cast<uint32_t>(completion.result),
              completion.status, static_cast<uint32_t>(completion.stage),
              completion.flags, completion.diagnosticFlags,
+             completion.persistentRetainedFlags,
              completion.parsedCommandCount,
              completion.primitiveCount, completion.resetStatus,
              completion.ringRestoreStatus, completion.cacheRestoreStatus,
              completion.ppgttControlRestoreStatus,
              completion.forcewakeReleaseStatus,
              completion.wakeRestoreStatus);
+   }
+   if (crocus_haiku_debug_enabled()
+       && (info.failedJobs != 0 || info.directPresentFailures != 0
+           || info.persistentRestoreFailures != 0)) {
+      _exit(1);
    }
 }
 
