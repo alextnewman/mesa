@@ -476,6 +476,7 @@ crocus_haiku_dump_queue_info(int fd)
              " stage=%" B_PRIu32 " flags=%#08" B_PRIx32
              " diagnostics=%#08" B_PRIx32
              " retained=%#08" B_PRIx32
+             " persistent=%" B_PRIu32 "/%" B_PRId32
              " commands=%" B_PRIu32 " primitives=%" B_PRIu32
              " cleanup=%" B_PRId32 "/%" B_PRId32 "/%" B_PRId32
              "/%" B_PRId32 "/%" B_PRId32 "/%" B_PRId32 "\n",
@@ -483,6 +484,8 @@ crocus_haiku_dump_queue_info(int fd)
              completion.status, static_cast<uint32_t>(completion.stage),
              completion.flags, completion.diagnosticFlags,
              completion.persistentRetainedFlags,
+             static_cast<uint32_t>(completion.persistentStage),
+             completion.persistentStatus,
              completion.parsedCommandCount,
              completion.primitiveCount, completion.resetStatus,
              completion.ringRestoreStatus, completion.cacheRestoreStatus,
