@@ -448,6 +448,8 @@ crocus_haiku_dump_queue_info(int fd)
            "/%" B_PRIu64 "/%" B_PRIu64 "/%" B_PRIu64
            " ggtt=%" B_PRIu64 "/%" B_PRIu64 "/%" B_PRIu64
            "/%" B_PRIu64
+           " physical=%" B_PRIu64 "/%" B_PRIu64 "/%" B_PRIu64
+           "/%" B_PRIu64
            " queue_us=%" B_PRIu64
            "/%" B_PRIu64 " execution_us=%" B_PRIu64 "/%" B_PRIu64 "\n",
            ioctl_status, info.status, info.mode, info.queuedJobs,
@@ -461,6 +463,8 @@ crocus_haiku_dump_queue_info(int fd)
            info.persistentFaultResets, info.persistentRestoreFailures,
            info.ggttBinds, info.ggttEvictions, info.ggttResidentBytes,
            info.ggttResidentMaxBytes,
+           info.physicalEvictions, info.physicalReloads,
+           info.physicalResidentBytes, info.physicalResidentMaxBytes,
            info.totalQueueLatencyUs, info.maxQueueLatencyUs,
            info.totalExecutionUs, info.maxExecutionUs);
 
